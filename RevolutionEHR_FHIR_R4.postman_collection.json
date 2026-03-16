@@ -1,0 +1,779 @@
+{
+  "info": {
+    "name": "RevolutionEHR FHIR R4 API",
+    "description": "Postman collection for querying the RevolutionEHR (DynamicFHIR) FHIR R4 API.\n\n## Overview\nThis collection connects to the RevolutionEHR FHIR R4 server hosted on DynamicFHIR and targets the RevEHR test practice organization endpoint.\n\n**FHIR Base URL:** https://revolutionehr.dynamicfhir.com/fhir/r4\n**Test Practice Organization:** https://revolutionehr.dynamicfhir.com/fhir/r4/Organization/idWKhyMzI-h4cmkI-EVFjIuw\n**Endpoints Registry:** https://revolutionehr.dynamicfhir.com/fhir/r4/endpoints\n\n## Authentication\nThis API uses SMART on FHIR OAuth2. You will need:\n1. A registered client app (contact partner-support@revolutionehr.com for production access)\n2. A `client_id` and `client_secret` (or public/private key pair for backend services)\n3. Appropriate scopes: `openid fhirUser offline_access patient/*.read launch/patient`\n\n### Quick Start\n1. Set the `client_id` and `client_secret` collection variables (or use the environment file)\n2. Run **\"Get Access Token (Client Credentials)\"** to retrieve a bearer token\n3. The token auto-saves to `{{access_token}}` via the test script\n4. All subsequent requests use `{{access_token}}` as the Bearer token\n\n## Documentation\nhttps://revolutionehr.dynamicfhir.com/dhit/basepractice/r4/Home/ApiDocumentation",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "revolutionehr-fhir-r4-collection"
+  },
+  "variable": [
+    {
+      "key": "fhir_base_url",
+      "value": "https://revolutionehr.dynamicfhir.com/fhir/r4",
+      "description": "FHIR R4 base URL for the RevolutionEHR DynamicFHIR server",
+      "type": "string"
+    },
+    {
+      "key": "auth_base_url",
+      "value": "https://revolutionehr-smart.dynamicfhir.com/core",
+      "description": "SMART on FHIR authorization server base URL",
+      "type": "string"
+    },
+    {
+      "key": "client_id",
+      "value": "YOUR_CLIENT_ID",
+      "description": "OAuth2 client_id obtained after registering your app with RevolutionEHR",
+      "type": "string"
+    },
+    {
+      "key": "client_secret",
+      "value": "YOUR_CLIENT_SECRET",
+      "description": "OAuth2 client_secret obtained after registering your app with RevolutionEHR",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "description": "Bearer token - auto-populated by the 'Get Access Token' requests",
+      "type": "string"
+    },
+    {
+      "key": "test_org_id",
+      "value": "idWKhyMzI-h4cmkI-EVFjIuw",
+      "description": "RevEHR test practice Organization resource ID",
+      "type": "string"
+    },
+    {
+      "key": "patient_id",
+      "value": "",
+      "description": "Set after querying patients - used for patient-specific resource lookups",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "0. Authentication",
+      "description": "SMART on FHIR OAuth2 authentication flows. Run one of these first to obtain an access token before querying FHIR resources.",
+      "item": [
+        {
+          "name": "Get SMART Configuration",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{auth_base_url}}/.well-known/openid-configuration",
+              "host": ["{{auth_base_url}}"],
+              "path": [".well-known", "openid-configuration"]
+            },
+            "description": "Retrieve the OpenID Connect / SMART on FHIR server configuration. Returns the authorization_endpoint, token_endpoint, supported scopes, and grant types.\n\nAlso try: GET {{fhir_base_url}}/.well-known/smart-configuration"
+          },
+          "response": []
+        },
+        {
+          "name": "Get SMART Configuration (FHIR well-known)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/.well-known/smart-configuration",
+              "host": ["{{fhir_base_url}}"],
+              "path": [".well-known", "smart-configuration"]
+            },
+            "description": "Retrieve the SMART on FHIR well-known configuration document from the FHIR server itself. Per SMART App Launch spec, FHIR endpoints requiring auth SHALL serve this document."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Access Token — Client Credentials",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Auto-save the access token for use in all other requests",
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.access_token) {",
+                  "    pm.collectionVariables.set('access_token', jsonData.access_token);",
+                  "    console.log('✅ Access token saved to collection variable: access_token');",
+                  "    console.log('Token type:', jsonData.token_type);",
+                  "    console.log('Expires in:', jsonData.expires_in, 'seconds');",
+                  "} else {",
+                  "    console.error('❌ No access_token in response. Check client_id and client_secret.');",
+                  "    console.log('Response:', JSON.stringify(jsonData, null, 2));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "client_credentials" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "scope", "value": "system/*.read" }
+              ]
+            },
+            "url": {
+              "raw": "{{auth_base_url}}/connect/token",
+              "host": ["{{auth_base_url}}"],
+              "path": ["connect", "token"]
+            },
+            "description": "Obtain a bearer token using the OAuth2 Client Credentials flow (backend/headless services).\n\n**Prerequisites:**\n- Set `client_id` collection variable\n- Set `client_secret` collection variable\n\n**Scopes for client credentials:** `system/*.read`\n\nThe test script automatically saves the token to `{{access_token}}`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Access Token — Authorization Code (PKCE)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "authorization_code" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "code", "value": "AUTHORIZATION_CODE_FROM_REDIRECT" },
+                { "key": "redirect_uri", "value": "YOUR_REDIRECT_URI" },
+                { "key": "code_verifier", "value": "CODE_VERIFIER_FROM_PKCE_STEP" }
+              ]
+            },
+            "url": {
+              "raw": "{{auth_base_url}}/connect/token",
+              "host": ["{{auth_base_url}}"],
+              "path": ["connect", "token"]
+            },
+            "description": "Exchange an authorization code for an access token (Authorization Code + PKCE flow).\n\nFor user-facing applications, use the Authorization Code flow with PKCE:\n1. Build the authorization URL:\n   `{{auth_base_url}}/connect/authorize?response_type=code&client_id={{client_id}}&redirect_uri=YOUR_URI&scope=openid+fhirUser+patient/*.read+launch/patient&state=RANDOM_STATE&code_challenge=CODE_CHALLENGE&code_challenge_method=S256`\n2. Redirect user to the authorization URL\n3. Exchange the returned `code` here\n\n**Use the Postman OAuth2 helper under Authorization tab for easier setup.**"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1. Server Discovery",
+      "description": "Discover server capabilities and registered endpoints without requiring authentication.",
+      "item": [
+        {
+          "name": "Get Capability Statement (metadata)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/metadata",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["metadata"]
+            },
+            "description": "Retrieve the FHIR CapabilityStatement (formerly Conformance Statement). This describes:\n- Supported FHIR resources and operations (read, search, create, etc.)\n- Search parameters per resource type\n- Security scheme (SMART on FHIR OAuth2 URLs)\n- FHIR version and server software info\n\nThis is typically publicly accessible without authentication."
+          },
+          "response": []
+        },
+        {
+          "name": "List All Endpoints",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/endpoints",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["endpoints"]
+            },
+            "description": "Retrieve the list of all registered FHIR endpoints from the RevolutionEHR DynamicFHIR server. This is the endpoints registry at:\nhttps://revolutionehr.dynamicfhir.com/fhir/r4/endpoints"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Organization (Test Practice)",
+      "description": "Queries targeting the RevEHR test practice Organization resource.",
+      "item": [
+        {
+          "name": "Get Test Practice Organization",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Organization/{{test_org_id}}",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Organization", "{{test_org_id}}"]
+            },
+            "description": "Retrieve the RevEHR test practice Organization FHIR resource.\n\nOrganization ID: `idWKhyMzI-h4cmkI-EVFjIuw`\n\nThis returns details about the practice including name, address, telecom, and identifiers."
+          },
+          "response": []
+        },
+        {
+          "name": "Search Organizations",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Organization?_count=20&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Organization"],
+              "query": [
+                { "key": "_count", "value": "20", "description": "Max results to return" },
+                { "key": "_format", "value": "json" },
+                { "key": "name", "value": "Revolution", "disabled": true, "description": "Filter by organization name" },
+                { "key": "type", "value": "prov", "disabled": true, "description": "Filter by type: prov=healthcare provider" }
+              ]
+            },
+            "description": "Search all Organization resources. Enable optional query parameters as needed."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Patient Resources",
+      "description": "Core Patient FHIR resource queries. These test basic connectivity and patient data access.",
+      "item": [
+        {
+          "name": "Search All Patients",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Auto-save first patient ID for use in subsequent requests",
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.entry && jsonData.entry.length > 0) {",
+                  "    var firstPatient = jsonData.entry[0].resource;",
+                  "    if (firstPatient && firstPatient.id) {",
+                  "        pm.collectionVariables.set('patient_id', firstPatient.id);",
+                  "        console.log('✅ First patient ID saved:', firstPatient.id);",
+                  "        console.log('Patient name:', JSON.stringify(firstPatient.name));",
+                  "    }",
+                  "    console.log('Total patients in bundle:', jsonData.total || jsonData.entry.length);",
+                  "} else {",
+                  "    console.log('No patients found or empty bundle.');",
+                  "    console.log('Response status:', pm.response.status);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Patient?_count=10&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Patient"],
+              "query": [
+                { "key": "_count", "value": "10", "description": "Number of results to return" },
+                { "key": "_format", "value": "json" },
+                { "key": "_sort", "value": "-_lastUpdated", "disabled": true, "description": "Sort by most recently updated" }
+              ]
+            },
+            "description": "Search all Patient resources. Returns a FHIR Bundle containing patient records.\n\nThe test script automatically saves the first patient's ID to `{{patient_id}}` for use in subsequent requests.\n\n**Common scopes needed:** `patient/*.read` or `system/Patient.read`"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Patient by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Patient/{{patient_id}}",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Patient", "{{patient_id}}"]
+            },
+            "description": "Retrieve a specific Patient resource by FHIR ID.\n\nSet `{{patient_id}}` by first running \"Search All Patients\" (auto-populated) or set it manually in collection variables."
+          },
+          "response": []
+        },
+        {
+          "name": "Search Patient — by Family Name",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Patient?family=Smith&_count=10&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Patient"],
+              "query": [
+                { "key": "family", "value": "Smith", "description": "Patient last name (partial match supported)" },
+                { "key": "given", "value": "John", "disabled": true, "description": "Patient first name" },
+                { "key": "_count", "value": "10" },
+                { "key": "_format", "value": "json" }
+              ]
+            },
+            "description": "Search for patients by family (last) name. Supports partial matching.\n\nCombine with `given` parameter for full name search."
+          },
+          "response": []
+        },
+        {
+          "name": "Search Patient — by Birthdate",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Patient?birthdate=1990-01-01&_count=10&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Patient"],
+              "query": [
+                { "key": "birthdate", "value": "1990-01-01", "description": "Exact date: YYYY-MM-DD. Use ge1990-01-01 for >=, le1999-12-31 for <=" },
+                { "key": "_count", "value": "10" },
+                { "key": "_format", "value": "json" }
+              ]
+            },
+            "description": "Search patients by birthdate. FHIR date prefixes: `eq` (default), `gt`, `lt`, `ge`, `le`."
+          },
+          "response": []
+        },
+        {
+          "name": "Search Patient — by Identifier (MRN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Patient?identifier=YOUR_MRN&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Patient"],
+              "query": [
+                { "key": "identifier", "value": "YOUR_MRN", "description": "Patient MRN or other identifier. Can be system|value format e.g. http://example.org/mrn|12345" },
+                { "key": "_format", "value": "json" }
+              ]
+            },
+            "description": "Search patients by identifier (e.g., MRN). Replace `YOUR_MRN` with the actual identifier value.\n\nFor system-qualified search use: `system|value` format."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Patient — Everything ($everything)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Patient/{{patient_id}}/$everything?_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Patient", "{{patient_id}}", "$everything"],
+              "query": [
+                { "key": "_format", "value": "json" },
+                { "key": "start", "value": "2020-01-01", "disabled": true, "description": "Start date for filtering (YYYY-MM-DD)" },
+                { "key": "end", "value": "2025-12-31", "disabled": true, "description": "End date for filtering (YYYY-MM-DD)" }
+              ]
+            },
+            "description": "Retrieve all FHIR resources associated with a patient in a single Bundle ($everything operation). This includes Conditions, Observations, MedicationRequests, AllergyIntolerances, Immunizations, etc.\n\nMay require `patient/*.read` scope."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Clinical Resources",
+      "description": "FHIR clinical resource queries scoped to a specific patient. Set {{patient_id}} first by running a Patient search.",
+      "item": [
+        {
+          "name": "Conditions (Problems List)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Condition?patient={{patient_id}}&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Condition"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}", "description": "Filter by patient ID" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "clinical-status", "value": "active", "disabled": true, "description": "Filter: active | recurrence | relapse | inactive | remission | resolved" },
+                { "key": "category", "value": "problem-list-item", "disabled": true, "description": "Filter: problem-list-item | encounter-diagnosis | health-concern" }
+              ]
+            },
+            "description": "Retrieve patient conditions / problem list.\n\nUSCDI mapping: Problems, Health Concerns\nCommon category codes: `problem-list-item`, `encounter-diagnosis`"
+          },
+          "response": []
+        },
+        {
+          "name": "Observations (Vitals & Results)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Observation?patient={{patient_id}}&_format=json&_count=20&_sort=-date",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Observation"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "_sort", "value": "-date", "description": "Sort by most recent" },
+                { "key": "category", "value": "vital-signs", "disabled": true, "description": "Filter: vital-signs | laboratory | social-history | survey | exam" },
+                { "key": "code", "value": "29463-7", "disabled": true, "description": "LOINC code e.g. 29463-7=Body weight, 8302-2=Height, 8867-4=Heart rate" },
+                { "key": "date", "value": "ge2023-01-01", "disabled": true, "description": "Filter by date (FHIR date prefix)" }
+              ]
+            },
+            "description": "Retrieve patient observations including vitals, lab results, and social history.\n\nUSCDI mapping: Vital Signs, Laboratory, Smoking Status\n\nCommon LOINC codes:\n- `29463-7` Body Weight\n- `8302-2` Body Height\n- `8867-4` Heart Rate\n- `9279-1` Respiratory Rate\n- `8480-6` Systolic BP"
+          },
+          "response": []
+        },
+        {
+          "name": "Medication Requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/MedicationRequest?patient={{patient_id}}&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["MedicationRequest"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "status", "value": "active", "disabled": true, "description": "Filter: active | on-hold | cancelled | completed | entered-in-error | stopped | draft | unknown" }
+              ]
+            },
+            "description": "Retrieve patient medication requests (prescriptions).\n\nUSCDI mapping: Medications"
+          },
+          "response": []
+        },
+        {
+          "name": "Allergy Intolerances",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/AllergyIntolerance?patient={{patient_id}}&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["AllergyIntolerance"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "clinical-status", "value": "active", "disabled": true }
+              ]
+            },
+            "description": "Retrieve patient allergy and intolerance records.\n\nUSCDI mapping: Allergies & Intolerances"
+          },
+          "response": []
+        },
+        {
+          "name": "Immunizations",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Immunization?patient={{patient_id}}&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Immunization"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "status", "value": "completed", "disabled": true }
+              ]
+            },
+            "description": "Retrieve patient immunization records.\n\nUSCDI mapping: Immunizations"
+          },
+          "response": []
+        },
+        {
+          "name": "Diagnostic Reports",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/DiagnosticReport?patient={{patient_id}}&_format=json&_count=20&_sort=-date",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["DiagnosticReport"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "_sort", "value": "-date" },
+                { "key": "category", "value": "LAB", "disabled": true, "description": "Filter: LAB | RAD | cardiology | etc." }
+              ]
+            },
+            "description": "Retrieve diagnostic reports (lab results, radiology, etc.).\n\nUSCDI mapping: Laboratory, Diagnostic Imaging"
+          },
+          "response": []
+        },
+        {
+          "name": "Procedures",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Procedure?patient={{patient_id}}&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Procedure"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "status", "value": "completed", "disabled": true }
+              ]
+            },
+            "description": "Retrieve patient procedure records.\n\nUSCDI mapping: Procedures"
+          },
+          "response": []
+        },
+        {
+          "name": "Encounters",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Encounter?patient={{patient_id}}&_format=json&_count=20&_sort=-date",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Encounter"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "_sort", "value": "-date" },
+                { "key": "status", "value": "finished", "disabled": true }
+              ]
+            },
+            "description": "Retrieve patient encounter (visit) records.\n\nUSCDI mapping: Encounters"
+          },
+          "response": []
+        },
+        {
+          "name": "Care Team",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/CareTeam?patient={{patient_id}}&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["CareTeam"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "status", "value": "active", "disabled": true }
+              ]
+            },
+            "description": "Retrieve the patient's care team.\n\nUSCDI mapping: Care Team Members"
+          },
+          "response": []
+        },
+        {
+          "name": "Care Plan",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/CarePlan?patient={{patient_id}}&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["CarePlan"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "status", "value": "active", "disabled": true }
+              ]
+            },
+            "description": "Retrieve the patient's care plans.\n\nUSCDI mapping: Health Goals, Care Plan"
+          },
+          "response": []
+        },
+        {
+          "name": "Documents (DocumentReference)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/DocumentReference?patient={{patient_id}}&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["DocumentReference"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "type", "value": "34133-9", "disabled": true, "description": "LOINC: 34133-9=Summarization of episode note (C-CDA)" }
+              ]
+            },
+            "description": "Retrieve patient clinical documents (C-CDAs, clinical notes, etc.).\n\nUSCDI mapping: Clinical Notes\n\nCommon document type LOINC codes:\n- `34133-9` Summarization of episode note\n- `11488-4` Consult note\n- `18842-5` Discharge summary"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Optometry-Specific Resources",
+      "description": "Optometry and eye-care specific FHIR queries relevant to RevolutionEHR as an optometry-focused EHR.",
+      "item": [
+        {
+          "name": "Observations — Visual Acuity",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Observation?patient={{patient_id}}&category=exam&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Observation"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "category", "value": "exam", "description": "Eye exam observations" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "code", "value": "79880-4", "disabled": true, "description": "LOINC 79880-4: Visual acuity" }
+              ]
+            },
+            "description": "Query visual acuity and eye examination observations.\n\nOptometry-specific LOINC codes to try:\n- `79880-4` Visual acuity\n- `28631-5` Visual acuity Right eye\n- `28630-7` Visual acuity Left eye\n- `79882-0` Intraocular pressure"
+          },
+          "response": []
+        },
+        {
+          "name": "Conditions — Eye Diagnoses",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Condition?patient={{patient_id}}&_format=json&_count=20",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Condition"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" },
+                { "key": "_count", "value": "20" },
+                { "key": "code", "value": "H52.1", "disabled": true, "description": "ICD-10: H52.1=Myopia. Use H40* for glaucoma, H25* for cataract, H35* for retinal disorders" }
+              ]
+            },
+            "description": "Query eye-related diagnoses/conditions.\n\nCommon optometry ICD-10 code prefixes:\n- `H52.*` Disorders of refraction (myopia, hyperopia, astigmatism)\n- `H40.*` Glaucoma\n- `H25.*` Age-related cataract\n- `H10.*` Conjunctivitis\n- `H04.*` Lacrimal apparatus disorders (dry eye)"
+          },
+          "response": []
+        },
+        {
+          "name": "Device (Glasses / Lenses)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/Device?patient={{patient_id}}&_format=json",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["Device"],
+              "query": [
+                { "key": "patient", "value": "{{patient_id}}" },
+                { "key": "_format", "value": "json" }
+              ]
+            },
+            "description": "Query devices associated with the patient (e.g., corrective lenses, glasses prescriptions recorded as devices)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Bulk Export (FHIR $export)",
+      "description": "FHIR Bulk Data Access (SMART Backend Services). Requires system-level scopes and registered backend service credentials.",
+      "item": [
+        {
+          "name": "System-Level Bulk Export — Kick-off",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/fhir+json" },
+              { "key": "Prefer", "value": "respond-async" }
+            ],
+            "url": {
+              "raw": "{{fhir_base_url}}/$export?_type=Patient,Condition,Observation&_outputFormat=application/fhir%2Bndjson",
+              "host": ["{{fhir_base_url}}"],
+              "path": ["$export"],
+              "query": [
+                { "key": "_type", "value": "Patient,Condition,Observation", "description": "Comma-separated list of FHIR resource types to export" },
+                { "key": "_outputFormat", "value": "application/fhir%2Bndjson", "description": "Output format: NDJSON (newline-delimited JSON)" },
+                { "key": "_since", "value": "2024-01-01T00:00:00Z", "disabled": true, "description": "Only export resources modified since this date" }
+              ]
+            },
+            "description": "Kick off a FHIR bulk export operation. Returns HTTP 202 with a `Content-Location` header containing the status URL.\n\n**Flow:**\n1. Send this request → get 202 + `Content-Location` URL\n2. Poll the status URL with \"Check Bulk Export Status\"\n3. When status is complete (200), download the file URLs\n\n**Requires:** `system/*.read` scope and backend service credentials."
+          },
+          "response": []
+        },
+        {
+          "name": "Check Bulk Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "PASTE_CONTENT_LOCATION_URL_HERE",
+              "raw": "https://revolutionehr.dynamicfhir.com/fhir/r4/$export-status/EXPORT_JOB_ID"
+            },
+            "description": "Poll the bulk export status URL returned in the `Content-Location` header from the kick-off request.\n\n**Responses:**\n- `202 Accepted` — Export still in progress. Check `X-Progress` header.\n- `200 OK` — Export complete. Body contains download URLs.\n- `500` — Error occurred."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
